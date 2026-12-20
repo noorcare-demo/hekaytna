@@ -241,6 +241,11 @@
   text-align:center;font-family:'Aref Ruqaa',serif;font-size:15px;line-height:2;color:#4a2b22;
   box-shadow:0 22px 50px rgba(0,0,0,.45);border:1px solid rgba(184,134,60,.35)}
 .gp-err-box b{display:block;font-size:18px;color:#8e1f28;font-weight:400;margin-bottom:8px}
+
+/* العدّاد التنازلي */
+.gp-cd{display:flex;align-items:center;justify-content:center;padding:100px 20px 40px;overflow-y:auto}
+.gp-cd-inner{width:100%;max-width:352px;margin:auto}
+.gp-cd .gp-count h3{font-size:25px}
 .gp-busy{opacity:.6;pointer-events:none}
 `;
 
@@ -420,9 +425,99 @@
   };
 
   /* ---------------- العرض ---------------- */
+  /* ---------- إكليل الزينة المعلّق ---------- */
+  var GARLAND = (function () {
+    var sh = {
+      ball: '<circle cx="0" cy="14" r="11" fill="#b3242f"/><rect x="-3.6" y="1" width="7.2" height="6" rx="2" fill="#d9b56e"/><circle cx="-4" cy="10" r="3" fill="#fff" opacity=".4"/>',
+      tree: '<rect x="-2" y="1" width="4" height="5" fill="#d9b56e"/><path d="M0 5 L-11 19 L-5 19 L-13 30 L13 30 L5 19 L11 19 Z" fill="#2f8a4d"/><rect x="-2.6" y="30" width="5.2" height="4" rx="1" fill="#7a4a2a"/>',
+      santa: '<circle cx="0" cy="20" r="10" fill="#f7e5d3"/><path d="M-11 15 C-12 4 11 3 11 15 L16 9 C16 -2 -15 -2 -15 9 Z" fill="#c0272f"/><circle cx="15" cy="8" r="4.2" fill="#fff"/><rect x="-11" y="13" width="22" height="5" rx="2.5" fill="#fff"/><circle cx="-3.2" cy="20" r="1.3" fill="#3a2a22"/><circle cx="3.2" cy="20" r="1.3" fill="#3a2a22"/><path d="M-4 25 Q0 28 4 25" stroke="#c0272f" stroke-width="1.5" fill="none" stroke-linecap="round"/>',
+      gift: '<rect x="-11" y="11" width="22" height="18" rx="2" fill="#c0272f"/><rect x="-2" y="11" width="4" height="18" fill="#e8c98c"/><rect x="-11" y="17" width="22" height="3" fill="#e8c98c"/><path d="M0 11 C-7 2 -15 4 -11 10 Z" fill="#e8c98c"/><path d="M0 11 C7 2 15 4 11 10 Z" fill="#e8c98c"/>',
+      holly: '<path d="M0 15 C-11 7 -19 11 -15 19 C-11 27 -2 23 0 15Z" fill="#2f7a45"/><path d="M0 15 C11 7 19 11 15 19 C11 27 2 23 0 15Z" fill="#2f7a45"/><circle cx="-3.4" cy="21" r="3.2" fill="#c0272f"/><circle cx="3.4" cy="22" r="3.2" fill="#c0272f"/>',
+      star: '<path d="M0 3 L4.2 13.5 L15.5 13.5 L6.3 20.5 L9.6 31.5 L0 24.5 L-9.6 31.5 L-6.3 20.5 L-15.5 13.5 L-4.2 13.5 Z" fill="#e8c25f"/>',
+      snow: '<g stroke="#eaf2ff" stroke-width="2" stroke-linecap="round"><path d="M0 4 V27 M-9.5 9.5 L9.5 21.5 M9.5 9.5 L-9.5 21.5"/></g><circle cx="0" cy="15.5" r="3" fill="#eaf2ff"/>',
+      house: '<path d="M0 2 L-13 15 L13 15 Z" fill="#c0272f"/><rect x="-9.5" y="15" width="19" height="14" rx="1" fill="#f0e0c4"/><rect x="-3.2" y="21" width="6.4" height="8" fill="#8a5a34"/><rect x="-13" y="27" width="26" height="3" rx="1.5" fill="#fff"/>'
+    };
+    var xs = [24, 74, 124, 174, 224, 274, 324, 376];
+    var kinds = ['ball', 'tree', 'santa', 'gift', 'holly', 'star', 'snow', 'house'];
+    var lens = [15, 26, 12, 31, 20, 14, 27, 18];
+    var out = '';
+    for (var i = 0; i < xs.length; i++) {
+      var L = lens[i];
+      out += '<g transform="translate(' + xs[i] + ' ' + L + ')">' +
+        '<line x1="0" y1="' + (-L) + '" x2="0" y2="0" stroke="#d9b56e" stroke-width="1.3" opacity=".85"/>' +
+        '<g class="sw" style="animation-delay:' + (i * 0.28).toFixed(2) + 's">' + sh[kinds[i]] + '</g></g>';
+    }
+    return '<svg viewBox="0 0 400 78" preserveAspectRatio="none" aria-hidden="true">' + out + '</svg>';
+  })();
+  var GARL = '<div class="gp-garl">' + GARLAND + '</div>';
+
+  var CD_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  function formatMoment(ms) {
+    var d = new Date(ms);
+    if (isNaN(d.getTime())) return '';
+    var h = d.getHours(), ap = h < 12 ? 'ص' : 'م', h12 = h % 12;
+    if (h12 === 0) h12 = 12;
+    return d.getDate() + ' ' + CD_MONTHS[d.getMonth()] + ' ' + d.getFullYear() + ' · ' + h12 + ':' + String(d.getMinutes()).padStart(2, '0') + ' ' + ap;
+  }
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  function renderCountdown(root, target, onDone) {
+    var doc = root.ownerDocument || document;
+    if (!doc.getElementById('gp-style')) {
+      var st = doc.createElement('style');
+      st.id = 'gp-style'; st.textContent = CSS;
+      doc.head.appendChild(st);
+    }
+    var wrap = doc.createElement('div');
+    wrap.className = 'gp-root';
+    wrap.innerHTML =
+      '<div class="gp-screen on gp-cd">' + GARL +
+        '<div class="gp-cd-inner"><div class="gp-count">' +
+          '<h3>الهدية بتفتح بعد</h3>' +
+          '<div class="from">' + esc(formatMoment(target)) + '</div>' +
+          '<div class="gp-sign-board"><i class="hook l"></i><i class="hook r"></i>' +
+            '<div class="gp-plank"><div class="gp-boxes">' +
+              '<div class="gp-box"><b id="gp-cd-d">00</b><span>يوم</span></div>' +
+              '<div class="gp-box"><b id="gp-cd-h">00</b><span>ساعة</span></div>' +
+              '<div class="gp-box"><b id="gp-cd-m">00</b><span>دقيقة</span></div>' +
+              '<div class="gp-box"><b id="gp-cd-s">00</b><span>ثانية</span></div>' +
+            '</div></div>' +
+          '</div>' +
+          '<div class="foot">استنى المفاجأة.. هتفتح لوحدها</div>' +
+        '</div></div>' +
+      '</div>';
+    root.innerHTML = '';
+    root.appendChild(wrap);
+    var dEl = wrap.querySelector('#gp-cd-d'), hEl = wrap.querySelector('#gp-cd-h'),
+        mEl = wrap.querySelector('#gp-cd-m'), sEl = wrap.querySelector('#gp-cd-s');
+    var iv = null, done = false;
+    function tick() {
+      var left = Math.max(0, target - Date.now());
+      var s = Math.floor(left / 1000);
+      if (dEl) {
+        dEl.textContent = pad2(Math.floor(s / 86400));
+        hEl.textContent = pad2(Math.floor(s % 86400 / 3600));
+        mEl.textContent = pad2(Math.floor(s % 3600 / 60));
+        sEl.textContent = pad2(s % 60);
+      }
+      if (left <= 0 && !done) {
+        done = true;
+        clearInterval(iv);
+        setTimeout(onDone, 600);
+      }
+    }
+    tick();
+    iv = setInterval(tick, 1000);
+    return { stop: function () { clearInterval(iv); } };
+  }
+
   function render(root, data, opts) {
     opts = opts || {};
     data = data || {};
+    var openAt = data.openAt ? new Date(data.openAt).getTime() : 0;
+    if (openAt > Date.now()) {
+      return renderCountdown(root, openAt, function () { render(root, data, opts); });
+    }
     var doc = root.ownerDocument || document;
     if (!doc.getElementById('gp-style')) {
       var st = doc.createElement('style');
@@ -459,31 +554,6 @@
     var handle = data.handle || 'حكايتنا';
 
 
-    /* ---------- إكليل الزينة المعلّق ---------- */
-    var GARLAND = (function () {
-      var sh = {
-        ball: '<circle cx="0" cy="14" r="11" fill="#b3242f"/><rect x="-3.6" y="1" width="7.2" height="6" rx="2" fill="#d9b56e"/><circle cx="-4" cy="10" r="3" fill="#fff" opacity=".4"/>',
-        tree: '<rect x="-2" y="1" width="4" height="5" fill="#d9b56e"/><path d="M0 5 L-11 19 L-5 19 L-13 30 L13 30 L5 19 L11 19 Z" fill="#2f8a4d"/><rect x="-2.6" y="30" width="5.2" height="4" rx="1" fill="#7a4a2a"/>',
-        santa: '<circle cx="0" cy="20" r="10" fill="#f7e5d3"/><path d="M-11 15 C-12 4 11 3 11 15 L16 9 C16 -2 -15 -2 -15 9 Z" fill="#c0272f"/><circle cx="15" cy="8" r="4.2" fill="#fff"/><rect x="-11" y="13" width="22" height="5" rx="2.5" fill="#fff"/><circle cx="-3.2" cy="20" r="1.3" fill="#3a2a22"/><circle cx="3.2" cy="20" r="1.3" fill="#3a2a22"/><path d="M-4 25 Q0 28 4 25" stroke="#c0272f" stroke-width="1.5" fill="none" stroke-linecap="round"/>',
-        gift: '<rect x="-11" y="11" width="22" height="18" rx="2" fill="#c0272f"/><rect x="-2" y="11" width="4" height="18" fill="#e8c98c"/><rect x="-11" y="17" width="22" height="3" fill="#e8c98c"/><path d="M0 11 C-7 2 -15 4 -11 10 Z" fill="#e8c98c"/><path d="M0 11 C7 2 15 4 11 10 Z" fill="#e8c98c"/>',
-        holly: '<path d="M0 15 C-11 7 -19 11 -15 19 C-11 27 -2 23 0 15Z" fill="#2f7a45"/><path d="M0 15 C11 7 19 11 15 19 C11 27 2 23 0 15Z" fill="#2f7a45"/><circle cx="-3.4" cy="21" r="3.2" fill="#c0272f"/><circle cx="3.4" cy="22" r="3.2" fill="#c0272f"/>',
-        star: '<path d="M0 3 L4.2 13.5 L15.5 13.5 L6.3 20.5 L9.6 31.5 L0 24.5 L-9.6 31.5 L-6.3 20.5 L-15.5 13.5 L-4.2 13.5 Z" fill="#e8c25f"/>',
-        snow: '<g stroke="#eaf2ff" stroke-width="2" stroke-linecap="round"><path d="M0 4 V27 M-9.5 9.5 L9.5 21.5 M9.5 9.5 L-9.5 21.5"/></g><circle cx="0" cy="15.5" r="3" fill="#eaf2ff"/>',
-        house: '<path d="M0 2 L-13 15 L13 15 Z" fill="#c0272f"/><rect x="-9.5" y="15" width="19" height="14" rx="1" fill="#f0e0c4"/><rect x="-3.2" y="21" width="6.4" height="8" fill="#8a5a34"/><rect x="-13" y="27" width="26" height="3" rx="1.5" fill="#fff"/>'
-      };
-      var xs = [24, 74, 124, 174, 224, 274, 324, 376];
-      var kinds = ['ball', 'tree', 'santa', 'gift', 'holly', 'star', 'snow', 'house'];
-      var lens = [15, 26, 12, 31, 20, 14, 27, 18];
-      var out = '';
-      for (var i = 0; i < xs.length; i++) {
-        var L = lens[i];
-        out += '<g transform="translate(' + xs[i] + ' ' + L + ')">' +
-          '<line x1="0" y1="' + (-L) + '" x2="0" y2="0" stroke="#d9b56e" stroke-width="1.3" opacity=".85"/>' +
-          '<g class="sw" style="animation-delay:' + (i * 0.28).toFixed(2) + 's">' + sh[kinds[i]] + '</g></g>';
-      }
-      return '<svg viewBox="0 0 400 78" preserveAspectRatio="none" aria-hidden="true">' + out + '</svg>';
-    })();
-    var GARL = '<div class="gp-garl">' + GARLAND + '</div>';
 
     /* ---------- شاشة الظرف ---------- */
     var nowY = new Date().getFullYear();
@@ -910,6 +980,10 @@
       }
       var header = {};
       try { header = JSON.parse(new TextDecoder().decode(b64uToBytes(parts[1]))) || {}; } catch (e) { header = {}; }
+      var openAt = parseInt(header.o, 10) || 0;
+      if (openAt > Date.now()) {
+        return renderCountdown(root, openAt, function () { open(root, payload, opts); });
+      }
       var year = parseInt(header.y, 10);
       if (!(year > 1990 && year < 2200)) year = new Date().getFullYear();
       var ph = {
