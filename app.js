@@ -139,7 +139,7 @@
           '<div class="brand"><div class="mark">♥</div><div><h1>حكايتنا</h1><small>هدايا صغيرة تفضل معاهم</small></div></div>' +
         '</div>' +
         '<div class="tabs"><button data-tab="new" class="on">هدية جديدة</button><button data-tab="lib">هداياي (<span id="libCount">' + lib.length + '</span>)</button></div>' +
-        '<div style="text-align:center;font-size:12.5px;color:#8a736a;margin:-6px 0 12px">مش عارفة تبدأي؟ <a href="demo/" style="color:#b8556f;font-weight:700">شوفي مثال جاهز</a></div>' +
+        '<div style="text-align:center;font-size:12.5px;color:#8a736a;margin:-6px 0 12px">مش عارفة تبدأي؟ <a href="demo.html" style="color:#b8556f;font-weight:700">شوفي مثال جاهز</a></div>' +
         '<div id="view-new">' +
           card(1, 'مين الهدية لمين', '' +
             '<div class="two">' +
