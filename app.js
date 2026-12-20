@@ -55,7 +55,15 @@
   if (draft.handle == null) draft.handle = 'حكايتنا';
   var lib = load(KEY_LIB, []) || [];
 
-  function persistDraft() { return save(KEY_DRAFT, draft); }
+  function persistDraft() {
+    var copy = draft;
+    if (draft.music && draft.music.type === 'file' && draft.music.src) {
+      copy = JSON.parse(JSON.stringify(draft));
+      delete copy.music.src;
+      copy.music.pending = true;
+    }
+    return save(KEY_DRAFT, copy);
+  }
 
   /* ---------- الضغط والترميز ---------- */
   function b64uFromBytes(bytes) {
@@ -126,8 +134,9 @@
     readFile(file).then(function (dataUrl) {
       return shrink(dataUrl, 900, 0.72);
     }).then(function (small) {
-      draft.photos.push({ src: small, cap: '' });
-      if (!draft.cover) draft.cover = small;
+      var first = draft.photos.length === 0;
+      draft.photos.push({ src: small, cap: '', role: first ? 'cover' : 'story' });
+      if (first || !draft.cover) draft.cover = small;
       persistDraft();
       renderPhotos();
       renderCounterPreview();
@@ -159,9 +168,10 @@
           card(3, 'بداية الحكاية', '<div class="note">من التاريخ ده يبدأ عدّاد الأيام والساعات.</div>' +
             '<label class="f">التاريخ</label><input type="date" id="f-start" value="' + esc(draft.start) + '">' +
             '<div id="counterPreview" style="margin-top:10px;font-size:13.5px;color:#8a736a"></div>') +
-          card(4, 'الصور', '<div class="note">من ٣ لـ ١٠ صور. دوسي على الصورة عشان تخليها صورة الغلاف.</div>' +
+          card(4, 'الصور', '<div class="note">حددي كل صورة فين تظهر: غلاف الظرف، ولا زينة على الشجرة، ولا صفحة في القصة. الترتيب هنا هو نفسه الترتيب جوه الهدية.</div>' +
             '<div class="drop" id="drop">اضغطي هنا لاختيار الصور<br><b>أو اسحبيها هنا</b></div>' +
             '<input type="file" id="fileInput" accept="image/*" multiple class="hidden">' +
+            '<div class="rolebar" id="roleCounts"></div>' +
             '<div class="thumbs" id="thumbs"></div>') +
           card(5, 'الكلام', '<div class="note">أول سطرين بيتكتبوا حرف حرف، والباقي بيتوزّع بين الصور.</div>' +
             '<div class="lines" id="lines"></div>' +
@@ -205,21 +215,62 @@
   }
 
   /* ---------- الأجزاء ---------- */
+  var ROLE_LABEL = { cover: 'غلاف الظرف', orn: 'زينة الشجرة', story: 'صفحة القصة' };
+
+  function roleOf(p) { return (p && p.role) || 'story'; }
+
+  function setRole(i, role) {
+    var p = draft.photos[i];
+    if (!p) return;
+    if (role === 'cover') {
+      draft.photos.forEach(function (q, j) {
+        if (j !== i && roleOf(q) === 'cover') q.role = 'story';
+      });
+      p.role = 'cover';
+      draft.cover = p.src;
+    } else {
+      p.role = role;
+      if (draft.cover === p.src) {
+        var other = draft.photos.filter(function (q) { return roleOf(q) === 'cover'; })[0];
+        draft.cover = other ? other.src : '';
+      }
+    }
+  }
+
+  function renderRoleCounts() {
+    var el = $('#roleCounts');
+    if (!el) return;
+    var c = { cover: 0, orn: 0, story: 0 };
+    draft.photos.forEach(function (p) { var r = roleOf(p); c[r] = (c[r] || 0) + 1; });
+    el.innerHTML =
+      '<span class="rc"><i class="d cov"></i>غلاف الظرف <b>' + c.cover + '</b></span>' +
+      '<span class="rc"><i class="d orn"></i>زينة الشجرة <b>' + c.orn + '</b></span>' +
+      '<span class="rc"><i class="d sto"></i>صفحة القصة <b>' + c.story + '</b></span>';
+  }
+
   function renderPhotos() {
     var box = $('#thumbs');
     if (!box) return;
+    draft.photos.forEach(function (p) { if (!p.role) p.role = (p.src === draft.cover ? 'cover' : 'story'); });
     box.innerHTML = draft.photos.map(function (p, i) {
-      var isCover = p.src === draft.cover;
-      return '<div class="thumb' + (isCover ? ' cover' : '') + '" data-i="' + i + '">' +
-        '<img src="' + p.src + '" alt="">' +
-        (isCover ? '<div class="tag">الغلاف</div>' : '') +
+      var role = roleOf(p);
+      function pill(r) {
+        return '<button data-act="role" data-role="' + r + '" class="' + (role === r ? 'on' : '') + '">' + ROLE_LABEL[r] + '</button>';
+      }
+      return '<div class="thumb' + (role === 'cover' ? ' cover' : '') + '" data-i="' + i + '">' +
+        '<div class="ph"><img src="' + p.src + '" alt=""></div>' +
+        '<div class="meta">' +
+          '<div class="roles">' + pill('cover') + pill('orn') + pill('story') + '</div>' +
+          '<div class="cap"><input type="text" data-act="cap" placeholder="تعليق على الصورة" value="' + esc(p.cap || '') + '"></div>' +
+        '</div>' +
         '<div class="tools">' +
           '<button data-act="up" title="قدّم">▲</button>' +
+          '<button data-act="down" title="أخّر">▼</button>' +
           '<button data-act="del" title="امسح">✕</button>' +
         '</div>' +
-        '<div class="cap"><input type="text" data-act="cap" placeholder="تعليق" value="' + esc(p.cap || '') + '"></div>' +
         '</div>';
     }).join('');
+    renderRoleCounts();
   }
 
   function renderLines() {
@@ -253,7 +304,13 @@
       c.classList.toggle('on', on);
     });
     var an = $('#audioName');
-    if (an) an.textContent = draft.music.type === 'file' && draft.music.name ? 'الأغنية: ' + draft.music.name : '';
+    if (an) {
+      if (draft.music.type === 'file' && draft.music.name) {
+        an.innerHTML = draft.music.src
+          ? 'الأغنية: <b>' + esc(draft.music.name) + '</b> — هتشتغل جوه ملف الهدية.'
+          : 'الأغنية: <b>' + esc(draft.music.name) + '</b> — محتاجة تترفعيها تاني (الصوت مش بيتحفظ بعد إغلاق الصفحة).';
+      } else { an.textContent = ''; }
+    }
   }
 
   function renderLibrary() {
@@ -337,9 +394,16 @@
       var i = +host.getAttribute('data-i'), act = t.getAttribute('data-act');
       if (act === 'del') {
         var removed = draft.photos.splice(i, 1)[0];
-        if (removed && draft.cover === removed.src) draft.cover = (draft.photos[0] || {}).src || '';
+        if (removed && draft.cover === removed.src) {
+          var cov = draft.photos.filter(function (q) { return roleOf(q) === 'cover'; })[0];
+          draft.cover = cov ? cov.src : '';
+        }
       } else if (act === 'up' && i > 0) {
         var tmp = draft.photos[i - 1]; draft.photos[i - 1] = draft.photos[i]; draft.photos[i] = tmp;
+      } else if (act === 'down' && i < draft.photos.length - 1) {
+        var tmp2 = draft.photos[i + 1]; draft.photos[i + 1] = draft.photos[i]; draft.photos[i] = tmp2;
+      } else if (act === 'role') {
+        setRole(i, t.getAttribute('data-role'));
       }
       persistDraft(); renderPhotos();
     });
@@ -355,7 +419,7 @@
       var host = e.target.closest('.thumb');
       if (!host) return;
       var i = +host.getAttribute('data-i');
-      draft.cover = draft.photos[i].src;
+      setRole(i, 'cover');
       persistDraft(); renderPhotos();
     });
 
@@ -395,14 +459,22 @@
     });
     $('#audioInput').addEventListener('change', function () {
       var f = this.files && this.files[0];
+      this.value = '';
       if (!f) return;
-      if (f.size > 4 * 1024 * 1024) { toast('الأغنية كبيرة (أكبر من ٤ ميجا)'); this.value = ''; return; }
+      var MB = 1024 * 1024;
+      if (!/^audio\//.test(f.type) && !/\.(mp3|m4a|wav|ogg|aac)$/i.test(f.name)) {
+        toast('الملف ده مش ملف صوت. اختاري mp3.');
+        return;
+      }
+      if (f.size > 3 * MB) {
+        toast('الأغنية كبيرة (' + (f.size / MB).toFixed(1) + ' ميجا) والحد ٣ ميجا. قلّلي جودة الملف أو قصّريه، وبعد كده ارفعيه تاني.');
+        return;
+      }
       readFile(f).then(function (d) {
         draft.music = { type: 'file', src: d, name: f.name };
         persistDraft(); renderMusicState();
-        toast('اتضافت. بس خلي بالك: الأغنية بتطوّل اللينك.');
+        toast('اتضافت الأغنية. هتشتغل جوه ملف الهدية — اللينك مش بيشيل صوت.');
       });
-      this.value = '';
     });
 
     // actions
@@ -461,7 +533,7 @@
     var ps = data.photos.map(function (p) { return shrink(p.src, step.w, step.q); });
     return Promise.all(ps).then(function (srcs) {
       var copy = JSON.parse(JSON.stringify(data));
-      copy.photos = data.photos.map(function (p, i) { return { src: srcs[i], cap: p.cap }; });
+      copy.photos = data.photos.map(function (p, i) { return { src: srcs[i], cap: p.cap, role: p.role }; });
       var cov = data.cover;
       var ci = data.photos.findIndex(function (p) { return p.src === cov; });
       copy.cover = ci >= 0 ? copy.photos[ci].src : (copy.photos[0] || {}).src || '';
@@ -492,14 +564,19 @@
     if (!draft.to) { toast('اكتبي اسمها'); return; }
 
     var data = dataForGift();
+    var hasAudio = !!(data.music && data.music.type === 'file' && data.music.src);
+    var lostAudio = !!(data.music && data.music.type === 'file' && !data.music.src);
+    var linkData = JSON.parse(JSON.stringify(data));
+    if (hasAudio || lostAudio) linkData.music = { type: 'builtin', id: 'musicbox' };
     toast('بجهّز اللينك...');
-    fit(data, 52000).then(function (res) {
+    fit(linkData, 52000).then(function (res) {
       var link = baseUrl() + '#g=' + res.payload;
       var gift = {
         id: uid(), created: Date.now(),
         createdTxt: dateLine(todayISO()),
-        to: data.to, cover: data.photos[0] ? data.photos[0].src : '',
-        payload: res.payload, data: res.data
+        to: data.to, cover: data.cover || (data.photos[0] ? data.photos[0].src : ''),
+        payload: res.payload, data: res.data, dataFull: data,
+        audio: hasAudio ? 'file' : (lostAudio ? 'lost' : '')
       };
       lib.unshift(gift);
       if (!save(KEY_LIB, lib)) {
@@ -528,9 +605,14 @@
         '<button class="btn primary" id="copyLink" style="flex:1">انسخي اللينك</button>' +
         '<button class="btn ghost" id="shareLink" style="flex:1">مشاركة</button>' +
       '</div>' +
+      (gift.audio === 'file'
+        ? '<div class="warnbox">الأغنية اللي رفعتيها مش هتشتغل جوه اللينك، لأن اللينك مش بيشيل صوت. عشان تسمعها نزّلي ملف الهدية تحت وابعتي الملف نفسه.</div>'
+        : (gift.audio === 'lost'
+          ? '<div class="warnbox">الأغنية مش محمّلة دلوقتي (الصوت مش بيتحفظ بعد إغلاق الصفحة). ارفعيها تاني من خطوة الموسيقى قبل ما تنزّلي الملف.</div>'
+          : '')) +
       '<div style="margin-top:14px;border-top:1px solid rgba(58,42,37,.1);padding-top:12px">' +
         '<p style="margin-bottom:8px">لو اللينك طويل أو عايزة حاجة تفضل للأبد: نزّلي ملف HTML واحد فيه كل حاجة.</p>' +
-        '<button class="btn soft block" id="dlFile">تحميل ملف الهدية</button>' +
+        '<button class="btn soft block" id="dlFile">' + (gift.audio === 'file' ? 'تحميل ملف الهدية (فيه الأغنية)' : 'تحميل ملف الهدية') + '</button>' +
       '</div>' +
       '<div style="text-align:center;margin-top:14px"><button class="btn ghost" id="closePub">تمام</button></div>' +
       '</div>';
@@ -550,7 +632,7 @@
       } else { $('#copyLink', m).click(); }
     });
     $('#dlFile', m).addEventListener('click', function () {
-      downloadHTML(gift.data, gift.to);
+      downloadHTML(gift.dataFull || gift.data, gift.to);
     });
     $('#closePub', m).addEventListener('click', function () { m.remove(); });
     m.addEventListener('click', function (e) { if (e.target === m) m.remove(); });

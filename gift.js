@@ -137,7 +137,7 @@
 .gp-tree-sub{font-size:12.5px;color:#9a8580;text-align:center;margin:0 0 6px}
 .gp-garland{display:flex;gap:12px;justify-content:center;margin:0 0 4px;font-size:13px;opacity:.9}
 .gp-garland span{animation:gpsway 5s ease-in-out infinite;transform-origin:top center;display:inline-block}
-.gp-tree{position:relative;width:min(92vw,340px);height:min(114vw,420px);margin:0 auto}
+.gp-tree{position:relative;width:min(92vw,340px);height:min(114vw,420px,52vh);margin:0 auto}
 .gp-tree svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .gp-orn{position:absolute;width:54px;height:70px;margin-left:-27px;transform-origin:50% 0;
   cursor:pointer;opacity:0;animation:gpsway 4.6s ease-in-out infinite}
@@ -265,10 +265,12 @@
       this.kind = kind || 'musicbox';
       this.startedAt = Date.now();
       if (src) {
+        var self = this;
         var a = new Audio(src);
         a.loop = true; a.volume = 0.72;
         this.audio = a; this.playing = true;
-        a.play().catch(function () {});
+        var pr = a.play();
+        if (pr && pr.catch) pr.catch(function () { self.playing = false; });
         return;
       }
       var AC = window.AudioContext || window.webkitAudioContext;
@@ -319,10 +321,23 @@
     var to = data.to || 'حبيبتي';
     var from = data.from || '';
     var photos = data.photos || [];
+    var anyRole = photos.some(function (p) { return p && p.role; });
+    var ornPhotos, storyPhotos;
+    if (anyRole) {
+      ornPhotos = photos.filter(function (p) { return p.role === 'orn'; });
+      storyPhotos = photos.filter(function (p) { return p.role === 'story'; });
+      if (!ornPhotos.length) ornPhotos = storyPhotos.slice(0, 8);
+    } else {
+      ornPhotos = photos.slice(0, 8);
+      storyPhotos = photos;
+    }
     var cover = data.cover || (photos[0] && photos[0].src) || '';
     var lines = (data.lines || []).filter(function (l) { return String(l).trim() !== ''; });
     var tags = (data.tags || []).filter(function (t) { return String(t).trim() !== ''; });
     var songName = data.song || 'وانت معايا';
+    if (data.music && data.music.type === 'file' && data.music.name) {
+      songName = String(data.music.name).replace(/\.[a-z0-9]{2,4}$/i, '');
+    }
     var counterLine = data.counterLine || 'كل ثانية بتعدي وانت في قلبي';
     var handle = data.handle || 'حكايتنا';
 
@@ -359,8 +374,18 @@
       '</div></section>';
 
     // 1.5) شجرة الزينة
-    var slots = [[45, 21], [58, 28], [36, 43], [64, 46], [29, 60], [71, 62], [40, 66], [60, 66]];
-    var ornHtml = photos.slice(0, 8).map(function (p, i) {
+    var LAYOUTS = {
+      1: [[50, 30]],
+      2: [[38, 26], [62, 44]],
+      3: [[50, 20], [34, 44], [66, 48]],
+      4: [[41, 17], [61, 32], [33, 44], [66, 50]],
+      5: [[41, 16], [61, 30], [33, 40], [67, 46], [49, 60]],
+      6: [[41, 16], [61, 29], [33, 40], [67, 44], [49, 58], [27, 62]],
+      7: [[41, 15], [61, 28], [33, 39], [67, 43], [49, 56], [26, 60], [73, 64]],
+      8: [[41, 15], [61, 28], [33, 39], [67, 43], [48, 55], [25, 60], [74, 63], [44, 71]]
+    };
+    var slots = LAYOUTS[Math.min(8, ornPhotos.length)] || [];
+    var ornHtml = ornPhotos.map(function (p, i) {
       var sl = slots[i];
       return '<div class="gp-orn" data-i="' + i + '" style="left:' + sl[0] + '%;top:' + sl[1] + '%;animation-delay:' + (i * 0.23) + 's">' +
         '<div class="str"></div><div class="ball" style="background-image:url(' + p.src + ')"><div class="bow"></div></div></div>';
@@ -381,7 +406,7 @@
       '<path d="M150 372 q-16 -16 -26 -4 q11 7 26 4 M150 372 q16 -16 26 -4 q-11 7 -26 4" fill="#e8c987"/>' +
       '</svg>';
 
-    html += '<section class="gp-sec bg2 gp-tree-sec">' +
+    if (ornPhotos.length) html += '<section class="gp-sec bg2 gp-tree-sec">' +
       '<div class="gp-garland"><span>🎀</span><span style="animation-delay:.4s">⭐</span><span style="animation-delay:.8s">🎀</span><span style="animation-delay:1.2s">💗</span><span style="animation-delay:.6s">⭐</span><span style="animation-delay:1s">🎀</span></div>' +
       '<div class="gp-tree-head">زينة شجرتنا</div>' +
       '<div class="gp-tree-sub">كل زينة فيها احنا 💗</div>' +
@@ -389,7 +414,7 @@
       '</section>';
 
     // 2) الصور + السطور
-    photos.forEach(function (p, i) {
+    storyPhotos.forEach(function (p, i) {
       var extra = lines[2 + i];
       html += '<section class="gp-sec ' + (i % 2 ? 'bg2' : 'bg3') + '">' +
         '<figure class="gp-ph" style="--rot:' + (i % 2 ? 1.1 : -1.3) + 'deg">' +
@@ -398,7 +423,7 @@
         '</figure>' + (extra ? '<div class="gp-note">' + esc(extra) + '</div>' : '') + '</section>';
     });
 
-    var rest = lines.slice(2 + photos.length);
+    var rest = lines.slice(2 + storyPhotos.length);
     if (rest.length) {
       html += '<section class="gp-sec bg2">' + rest.map(function (l) {
         return '<div class="gp-note">' + esc(l) + '</div>';
@@ -445,7 +470,7 @@
     var orns = Array.prototype.slice.call(pagesEl.querySelectorAll('.gp-orn'));
     orns.forEach(function (o) {
       o.addEventListener('click', function () {
-        var p = photos[+o.getAttribute('data-i')];
+        var p = ornPhotos[+o.getAttribute('data-i')];
         if (!p) return;
         lb.querySelector('img').src = p.src;
         lb.querySelector('.cap').textContent = p.cap || '';
@@ -567,9 +592,14 @@
 
     /* الموسيقى */
     var progIv = null;
-    function startMusic() {
+    function track() {
       var m = data.music || {};
-      Music.start(m.type === 'file' ? null : (m.id || 'musicbox'), m.type === 'file' ? m.src : null);
+      if (m.type === 'file' && m.src) return { kind: null, src: m.src };
+      return { kind: m.type === 'file' ? 'musicbox' : (m.id || 'musicbox'), src: null };
+    }
+    function startMusic() {
+      var t = track();
+      Music.start(t.kind, t.src);
       bar.classList.add('on');
       setPlayIcon(true);
       if (progIv) clearInterval(progIv);
@@ -589,7 +619,7 @@
     }
     bar.querySelector('#gpPlay').addEventListener('click', function () {
       if (Music.playing) { Music.stop(); setPlayIcon(false); }
-      else { var m = data.music || {}; Music.start(m.type === 'file' ? null : (m.id || 'musicbox'), m.type === 'file' ? m.src : null); setPlayIcon(true); }
+      else { var t = track(); Music.start(t.kind, t.src); setPlayIcon(true); }
     });
     var KINDS = ['musicbox', 'piano', 'oud'];
     bar.querySelector('#gpNextBtn').addEventListener('click', function () {
