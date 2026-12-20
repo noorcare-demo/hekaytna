@@ -43,11 +43,16 @@
 
   var draft = load(KEY_DRAFT, null) || {
     to: '', from: '', secret: '', hint: '', start: todayISO(), cover: '',
-    photos: [], lines: [''], closing: '', sign: '', music: { type: 'builtin', id: 'musicbox' }
+    photos: [], lines: [''], closing: '', sign: '', music: { type: 'builtin', id: 'musicbox' },
+    song: 'وانت معايا', counterLine: 'كل ثانية بتعدي وانت في قلبي', tags: ['كل سنة وانتي بخير', 'دايماً مع بعض', 'بحبك', 'لحد آخر العمر'], handle: 'حكايتنا'
   };
   if (!draft.photos) draft.photos = [];
   if (!draft.lines || !draft.lines.length) draft.lines = [''];
   if (!draft.music) draft.music = { type: 'builtin', id: 'musicbox' };
+  if (!draft.tags) draft.tags = [];
+  if (draft.song == null) draft.song = 'وانت معايا';
+  if (draft.counterLine == null) draft.counterLine = 'كل ثانية بتعدي وانت في قلبي';
+  if (draft.handle == null) draft.handle = 'حكايتنا';
   var lib = load(KEY_LIB, []) || [];
 
   function persistDraft() { return save(KEY_DRAFT, draft); }
@@ -173,6 +178,15 @@
             '<textarea id="f-closing" placeholder="كل سنة وأنتِ أحلى حاجة حصلتلي..">' + esc(draft.closing) + '</textarea>' +
             '<label class="f">التوقيع</label>' +
             '<input type="text" id="f-sign" placeholder="اسمك" value="' + esc(draft.sign) + '">') +
+          card(8, 'لمسات أخيرة', '<div class="note">الشريط اللي تحت، والجملة اللي تحت العدّاد، وتاجات الختام.</div>' +
+            '<div class="two">' +
+              '<div><label class="f">اسم الأغنية</label><input type="text" id="f-song" value="' + esc(draft.song) + '"></div>' +
+              '<div><label class="f">الاسم تحت الهدية</label><input type="text" id="f-handle" value="' + esc(draft.handle) + '"></div>' +
+            '</div>' +
+            '<label class="f">الجملة اللي تحت العدّاد</label>' +
+            '<input type="text" id="f-counterline" value="' + esc(draft.counterLine) + '">' +
+            '<label class="f">تاجات الختام (كل واحدة في سطر)</label>' +
+            '<textarea id="f-tags" placeholder="كل سنة وانتي بخير">' + esc((draft.tags || []).join('\n')) + '</textarea>') +
         '</div>' +
         '<div id="view-lib" class="hidden"></div>' +
       '</div>' +
@@ -280,7 +294,8 @@
     });
 
     // basic fields
-    var map = { 'f-to': 'to', 'f-from': 'from', 'f-secret': 'secret', 'f-hint': 'hint', 'f-start': 'start', 'f-closing': 'closing', 'f-sign': 'sign' };
+    var map = { 'f-to': 'to', 'f-from': 'from', 'f-secret': 'secret', 'f-hint': 'hint', 'f-start': 'start',
+      'f-closing': 'closing', 'f-sign': 'sign', 'f-song': 'song', 'f-handle': 'handle', 'f-counterline': 'counterLine' };
     Object.keys(map).forEach(function (id) {
       var el = $('#' + id);
       if (!el) return;
@@ -289,6 +304,12 @@
         persistDraft();
         if (id === 'f-start') renderCounterPreview();
       });
+    });
+
+    var tagsEl = $('#f-tags');
+    if (tagsEl) tagsEl.addEventListener('input', function () {
+      draft.tags = tagsEl.value.split('\n').map(function (t) { return t.trim(); }).filter(Boolean);
+      persistDraft();
     });
 
     // photos
@@ -396,7 +417,8 @@
       v: 1, to: draft.to || 'حبيبتي', from: draft.from || '', secret: draft.secret || '1',
       hint: draft.hint || '', start: draft.start, cover: draft.cover,
       photos: draft.photos, lines: draft.lines.filter(function (l) { return l && l.trim(); }),
-      closing: draft.closing, sign: draft.sign, music: draft.music
+      closing: draft.closing, sign: draft.sign, music: draft.music,
+      song: draft.song, counterLine: draft.counterLine, tags: draft.tags, handle: draft.handle
     };
   }
   function openPreview() {
