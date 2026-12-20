@@ -131,6 +131,35 @@
 .gp-hearts i{position:absolute;color:rgba(214,120,145,.35);animation:gpfloat linear infinite;bottom:-30px}
 @keyframes gpfloat{0%{transform:translateY(0) rotate(0);opacity:0}12%{opacity:1}100%{transform:translateY(-105vh) rotate(35deg);opacity:0}}
 
+
+/* ================= شجرة الزينة ================= */
+.gp-tree-head{font-family:'Amiri',serif;font-size:26px;color:#b0703f;text-align:center;margin:0 0 2px}
+.gp-tree-sub{font-size:12.5px;color:#9a8580;text-align:center;margin:0 0 6px}
+.gp-garland{display:flex;gap:12px;justify-content:center;margin:0 0 4px;font-size:13px;opacity:.9}
+.gp-garland span{animation:gpsway 5s ease-in-out infinite;transform-origin:top center;display:inline-block}
+.gp-tree{position:relative;width:min(92vw,340px);height:min(114vw,420px);margin:0 auto}
+.gp-tree svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.gp-orn{position:absolute;width:54px;height:70px;margin-left:-27px;transform-origin:50% 0;
+  cursor:pointer;opacity:0;animation:gpsway 4.6s ease-in-out infinite}
+.gp-orn.in{opacity:1;transition:opacity .5s ease}
+.gp-orn .str{position:absolute;top:0;left:50%;width:1px;height:16px;background:rgba(150,110,85,.45)}
+.gp-orn .ball{position:absolute;top:16px;left:0;width:54px;height:54px;border-radius:50%;
+  border:3px solid #fff;background:#efe1d6 center/cover no-repeat;
+  box-shadow:0 8px 16px rgba(120,80,60,.28),0 0 0 2px rgba(214,150,170,.55)}
+.gp-orn .bow{position:absolute;top:-6px;left:50%;transform:translateX(-50%);width:13px;height:7px;
+  background:#d2718c;border-radius:4px 4px 2px 2px;box-shadow:0 1px 3px rgba(120,60,80,.3)}
+.gp-light{animation:gptw 2.6s ease-in-out infinite}
+@keyframes gptw{0%,100%{opacity:.35}50%{opacity:1}}
+.gp-lightbox{position:absolute;inset:0;background:rgba(42,28,26,.86);backdrop-filter:blur(7px);z-index:60;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:26px 20px;gap:14px;
+  opacity:0;pointer-events:none;transition:opacity .28s ease}
+.gp-lightbox.on{opacity:1;pointer-events:auto}
+.gp-lightbox img{max-width:100%;max-height:62vh;border-radius:5px;border:9px solid #fff;
+  box-shadow:0 24px 60px rgba(0,0,0,.45);transform:scale(.94);transition:transform .3s ease}
+.gp-lightbox.on img{transform:scale(1)}
+.gp-lightbox .cap{font-family:'Amiri',serif;color:#fff;font-size:17px;text-align:center;line-height:1.8}
+.gp-lightbox .hint{font-size:11.5px;color:rgba(255,255,255,.55)}
+
 /* ================= شريط الموسيقى + التالي ================= */
 .gp-bar{position:fixed;bottom:14px;left:14px;right:14px;z-index:30;height:60px;border-radius:20px;
   background:rgba(255,255,255,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
@@ -329,6 +358,36 @@
       '<div class="gp-text gp-caret" id="gpTyped" data-full="' + esc(intro) + '"></div>' +
       '</div></section>';
 
+    // 1.5) شجرة الزينة
+    var slots = [[45, 21], [58, 28], [36, 43], [64, 46], [29, 60], [71, 62], [40, 66], [60, 66]];
+    var ornHtml = photos.slice(0, 8).map(function (p, i) {
+      var sl = slots[i];
+      return '<div class="gp-orn" data-i="' + i + '" style="left:' + sl[0] + '%;top:' + sl[1] + '%;animation-delay:' + (i * 0.23) + 's">' +
+        '<div class="str"></div><div class="ball" style="background-image:url(' + p.src + ')"><div class="bow"></div></div></div>';
+    }).join('');
+    var treeSvg = '<svg viewBox="0 0 300 420" aria-hidden="true">' +
+      '<defs>' +
+        '<linearGradient id="gt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7d6de"/><stop offset="1" stop-color="#dd97ad"/></linearGradient>' +
+        '<linearGradient id="gt2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fce7ec"/><stop offset="1" stop-color="#e9aec0"/></linearGradient>' +
+        '<linearGradient id="gt3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3c3d0"/><stop offset="1" stop-color="#d2849c"/></linearGradient>' +
+      '</defs>' +
+      '<ellipse cx="150" cy="414" rx="84" ry="8" fill="rgba(160,110,95,.12)"/>' +
+      '<path d="M140 336 h20 v40 h-20 z" fill="#c8a982"/>' +
+      '<path d="M150 36 L112 118 L131 118 L93 198 L115 198 L70 284 L134 284 L134 342 L166 342 L166 284 L230 284 L185 198 L207 198 L169 118 L188 118 Z" fill="url(#gt)" stroke="#dd97ad" stroke-width="9" stroke-linejoin="round"/><path d="M150 36 L112 118 L131 118 L93 198 L115 198 L70 284 L134 284 L134 342 L166 342 L166 284 L230 284 L185 198 L207 198 L169 118 L188 118 Z" fill="url(#gt2)" fill-opacity=".55"/><path d="M150 26 l8 16 17 2 -13 12 4 17 -16 -9 -16 9 4 -17 -13 -12 17 -2 z" fill="#e8c987"/>' +
+      '<g fill="#fff8dd"><circle class="gp-light" cx="150" cy="70" r="2.6" style="animation-delay:0.2s"/><circle class="gp-light" cx="138" cy="100" r="2.4" style="animation-delay:0.9s"/><circle class="gp-light" cx="162" cy="104" r="2.4" style="animation-delay:0.4s"/><circle class="gp-light" cx="128" cy="150" r="3" style="animation-delay:0.5s"/><circle class="gp-light" cx="172" cy="150" r="3" style="animation-delay:1.3s"/><circle class="gp-light" cx="150" cy="178" r="2.6" style="animation-delay:1.6s"/><circle class="gp-light" cx="110" cy="230" r="3" style="animation-delay:0.8s"/><circle class="gp-light" cx="150" cy="240" r="2.8" style="animation-delay:1.1s"/><circle class="gp-light" cx="190" cy="232" r="3" style="animation-delay:1.7s"/><circle class="gp-light" cx="128" cy="266" r="2.6" style="animation-delay:1.9s"/><circle class="gp-light" cx="172" cy="266" r="2.6" style="animation-delay:0.6s"/></g>' +
+      '<rect x="102" y="372" width="96" height="38" rx="6" fill="#f3bccb"/>' +
+      '<rect x="102" y="372" width="96" height="10" rx="5" fill="#e79aae"/>' +
+      '<rect x="146" y="372" width="8" height="38" fill="#e8c987"/>' +
+      '<path d="M150 372 q-16 -16 -26 -4 q11 7 26 4 M150 372 q16 -16 26 -4 q-11 7 -26 4" fill="#e8c987"/>' +
+      '</svg>';
+
+    html += '<section class="gp-sec bg2 gp-tree-sec">' +
+      '<div class="gp-garland"><span>🎀</span><span style="animation-delay:.4s">⭐</span><span style="animation-delay:.8s">🎀</span><span style="animation-delay:1.2s">💗</span><span style="animation-delay:.6s">⭐</span><span style="animation-delay:1s">🎀</span></div>' +
+      '<div class="gp-tree-head">زينة شجرتنا</div>' +
+      '<div class="gp-tree-sub">كل زينة فيها احنا 💗</div>' +
+      '<div class="gp-tree" id="gpTree">' + treeSvg + ornHtml + '</div>' +
+      '</section>';
+
     // 2) الصور + السطور
     photos.forEach(function (p, i) {
       var extra = lines[2 + i];
@@ -375,6 +434,37 @@
 
     pagesEl.innerHTML = html;
     wrap.appendChild(pagesEl);
+
+    /* ---------- صندوق الصورة ---------- */
+    var lb = doc.createElement('div');
+    lb.className = 'gp-lightbox';
+    lb.innerHTML = '<img alt=""><div class="cap"></div><div class="hint">اضغط في أي مكان للإغلاق</div>';
+    wrap.appendChild(lb);
+    lb.addEventListener('click', function () { lb.classList.remove('on'); });
+
+    var orns = Array.prototype.slice.call(pagesEl.querySelectorAll('.gp-orn'));
+    orns.forEach(function (o) {
+      o.addEventListener('click', function () {
+        var p = photos[+o.getAttribute('data-i')];
+        if (!p) return;
+        lb.querySelector('img').src = p.src;
+        lb.querySelector('.cap').textContent = p.cap || '';
+        lb.classList.add('on');
+      });
+    });
+    var treeSec = pagesEl.querySelector('.gp-tree-sec');
+    function dropOrns() {
+      orns.forEach(function (o, i) { setTimeout(function () { o.classList.add('in'); }, 120 + i * 90); });
+    }
+    if (treeSec) {
+      var seen = false;
+      pagesEl.addEventListener('scroll', function () {
+        if (seen) return;
+        var r = treeSec.getBoundingClientRect(), pr = pagesEl.getBoundingClientRect();
+        if (r.top < pr.bottom - 80) { seen = true; dropOrns(); }
+      }, { passive: true });
+      setTimeout(function () { if (!seen) { seen = true; dropOrns(); } }, 1400);
+    }
 
     /* ---------- شريط الموسيقى + التالي ---------- */
     var bar = doc.createElement('div');
