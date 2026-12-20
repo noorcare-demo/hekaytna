@@ -534,7 +534,6 @@
       Music.stop();
       if (tick) clearInterval(tick);
       if (progIv) clearInterval(progIv);
-      timers.forEach(clearTimeout);
     }
 
     /* البداية */
