@@ -233,6 +233,15 @@
   box-shadow:0 24px 50px rgba(0,0,0,.55);object-fit:contain}
 .gp-lightbox .cap{font-family:'Aref Ruqaa',serif;color:#f3e3c4;font-size:16px;text-align:center;line-height:1.8}
 .gp-lightbox .hint{font-size:11px;color:rgba(243,227,196,.6)}
+
+/* شاشة خطأ */
+.gp-err-screen{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:26px;
+  background:radial-gradient(120% 90% at 50% 0%,#6b2029,#4a1219 70%)}
+.gp-err-box{max-width:330px;background:linear-gradient(180deg,#fbf4e3,#f2e2c3);border-radius:16px;padding:28px 22px;
+  text-align:center;font-family:'Aref Ruqaa',serif;font-size:15px;line-height:2;color:#4a2b22;
+  box-shadow:0 22px 50px rgba(0,0,0,.45);border:1px solid rgba(184,134,60,.35)}
+.gp-err-box b{display:block;font-size:18px;color:#8e1f28;font-weight:400;margin-bottom:8px}
+.gp-busy{opacity:.6;pointer-events:none}
 `;
 
 
@@ -250,6 +259,63 @@
       .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627').replace(/\u0629/g, '\u0647')
       .replace(/\u0649/g, '\u064a').replace(/[\u064b-\u0652\u0640]/g, '').replace(/\s+/g, '');
   }
+  function b64uToBytes(str) {
+    var s = String(str).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function hasCrypto() {
+    return !!(window.crypto && window.crypto.subtle && window.crypto.subtle.decrypt && window.crypto.subtle.importKey);
+  }
+  var PBKDF2_ITER = 150000;
+  function deriveKey(word, salt) {
+    var raw = new TextEncoder().encode(norm(word));
+    return window.crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']).then(function (base) {
+      return window.crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: salt, iterations: PBKDF2_ITER, hash: 'SHA-256' },
+        base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    });
+  }
+  function decryptPayload(payload, word) {
+    var parts = String(payload).split('.');
+    if (parts.length !== 3 || parts[0] !== 'e') return Promise.reject(new Error('bad-format'));
+    var blob = b64uToBytes(parts[2]);
+    if (blob.length < 29) return Promise.reject(new Error('bad-format'));
+    var salt = blob.slice(0, 16), iv = blob.slice(16, 28), ct = blob.slice(28);
+    return deriveKey(word, salt).then(function (key) {
+      return window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, ct);
+    }).then(function (buf) {
+      var bytes = new Uint8Array(buf);
+      if (bytes[0] === 0x7b) return JSON.parse(new TextDecoder().decode(bytes));
+      if (typeof DecompressionStream === 'undefined') throw new Error('no-inflate');
+      var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Response(stream).arrayBuffer().then(function (ab) {
+        return JSON.parse(new TextDecoder().decode(ab));
+      });
+    });
+  }
+  function inflateLegacy(payload) {
+    var tag = String(payload).slice(0, 2), bytes = b64uToBytes(String(payload).slice(2));
+    if (tag === 'u.') return Promise.resolve(JSON.parse(new TextDecoder().decode(bytes)));
+    if (tag !== 'z.') return Promise.reject(new Error('bad-format'));
+    if (typeof DecompressionStream === 'undefined') return Promise.reject(new Error('no-inflate'));
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Response(stream).arrayBuffer().then(function (ab) {
+      return JSON.parse(new TextDecoder().decode(ab));
+    });
+  }
+  function errorScreen(root, title, msg) {
+    var doc = root.ownerDocument || document;
+    if (!doc.getElementById('gp-style')) {
+      var st = doc.createElement('style');
+      st.id = 'gp-style'; st.textContent = CSS;
+      doc.head.appendChild(st);
+    }
+    root.innerHTML = '<div class="gp-err-screen"><div class="gp-err-box"><b>' + esc(title) + '</b>' + esc(msg) + '</div></div>';
+  }
+
   function dateLine(iso) {
     if (!iso) return '';
     var d = new Date(iso + (String(iso).length <= 10 ? 'T00:00:00' : ''));
@@ -423,7 +489,7 @@
     var nowY = new Date().getFullYear();
     var startM = (function () { var d = new Date(String(data.start || '') + 'T00:00:00'); return isNaN(d.getTime()) ? -1 : d.getMonth(); })();
     var giftYear = String(nowY);
-    var scriptLine = (startM === 11 || startM === 0) ? 'happy new year' : 'with love';
+    var scriptLine = data.scriptLine || ((startM === 11 || startM === 0) ? 'happy new year' : 'with love');
     var heartImg = cover ? ('<image href="' + cover.replace(/"/g, '&quot;') + '" clip-path="url(#gpHrtIn)" preserveAspectRatio="xMidYMid slice" x="46" y="54" width="108" height="98"/>') : '';
     var heartSvg = HEART_SVG.replace('__HEART_IMG__', heartImg);
     var envEl = doc.createElement('div');
@@ -447,7 +513,7 @@
     var html = '';
 
     // 1) المقدمة
-    var intro = lines.slice(0, 2).join('\n');
+    var intro = lines.slice(0, 2).join('\n') || 'حبيت أجمّع كل حاجة حلوة بينا في مكان واحد.';
     html += '<section class="gp-sec bg1">' + GARL + '<div class="gp-paper">' +
       '<div class="gp-tape"></div>' +
       '<div class="gp-dash">◆</div>' +
@@ -673,7 +739,34 @@
     var hintBox = envEl.querySelector('.gpe-hint');
     var tries = 0;
 
+    function fail() {
+      tries++;
+      input.value = '';
+      envBox.classList.remove('gp-shake');
+      void envBox.offsetWidth;
+      envBox.classList.add('gp-shake');
+      err.textContent = tries === 1 ? 'مش دي الكلمة، جرّبي تاني' : 'لسه مش صح.. خدي نفس وهاتيها';
+      if (tries >= 2 && data.hint) hintBox.textContent = 'تلميح: ' + data.hint;
+      if (tries >= 4) hintBox.textContent = (data.hint ? 'تلميح: ' + data.hint + ' · ' : '') + 'لو نسيتيها اطلبيها من ' + (from || 'صاحب الهدية');
+    }
     function attempt() {
+      if (opts.locked) {
+        var word = input.value;
+        var btn = envEl.querySelector('.gpe-btn');
+        if (!word || btn.classList.contains('gp-busy')) return;
+        btn.classList.add('gp-busy');
+        err.textContent = 'بفتح الهدية...';
+        decryptPayload(opts.payload, word).then(function (real) {
+          btn.classList.remove('gp-busy');
+          if (real && real.to) document.title = 'هدية لـ ' + real.to;
+          render(root, real, { unlocked: true });
+        }).catch(function () {
+          btn.classList.remove('gp-busy');
+          err.textContent = '';
+          fail();
+        });
+        return;
+      }
       if (norm(input.value) === norm(data.secret)) { unlock(); return; }
       tries++;
       input.value = '';
@@ -799,5 +892,49 @@
     return { stop: stopAll };
   }
 
-  window.GiftPage = { render: render, css: CSS, normalize: norm };
+  /* فتح هدية من حمولة مشفّرة أو قديمة أو JSON خام */
+  function open(root, payload, opts) {
+    opts = opts || {};
+    payload = String(payload == null ? '' : payload);
+
+    if (payload.indexOf('e.') === 0) {
+      var parts = payload.split('.');
+      if (parts.length !== 3) {
+        errorScreen(root, 'اللينك ناقص', 'يمكن اللينك اتقصّ وهو بيتبعت. اطلبي اللينك تاني.');
+        return { stop: function () {} };
+      }
+      if (!hasCrypto()) {
+        errorScreen(root, 'المتصفح مش بيدعم فتح الهدية',
+          'الهدية متشفّرة، والمتصفح اللي بتفتح بيه مش بيدعم فك التشفير. حدّثي المتصفح أو افتحي اللينك من كروم أو سفاري.');
+        return { stop: function () {} };
+      }
+      var header = {};
+      try { header = JSON.parse(new TextDecoder().decode(b64uToBytes(parts[1]))) || {}; } catch (e) { header = {}; }
+      var year = parseInt(header.y, 10);
+      if (!(year > 1990 && year < 2200)) year = new Date().getFullYear();
+      var ph = {
+        v: 1, secret: '\u0000', start: year + '-01-01', scriptLine: header.s || '',
+        cover: '', photos: [], lines: [], closing: '', tags: [], music: null
+      };
+      return render(root, ph, { locked: true, payload: payload, header: header, embed: opts.embed });
+    }
+
+    if (payload.indexOf('z.') === 0 || payload.indexOf('u.') === 0) {
+      var api = { stop: function () {} };
+      inflateLegacy(payload).then(function (data) {
+        api = render(root, data, opts);
+      }).catch(function () {
+        errorScreen(root, 'اللينك مش مظبوط', 'يمكن اللينك اتقصّ وهو بيتبعت. اطلبي اللينك تاني.');
+      });
+      return { stop: function () { if (api && api.stop) api.stop(); } };
+    }
+
+    try { return render(root, JSON.parse(payload), opts); }
+    catch (e) {
+      errorScreen(root, 'اللينك مش مظبوط', 'يمكن اللينك اتقصّ وهو بيتبعت. اطلبي اللينك تاني.');
+      return { stop: function () {} };
+    }
+  }
+
+  window.GiftPage = { render: render, open: open, css: CSS, normalize: norm };
 })();
