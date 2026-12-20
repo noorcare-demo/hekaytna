@@ -80,12 +80,54 @@
     for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
-  function pack(obj) {
-    var bytes = new TextEncoder().encode(JSON.stringify(obj));
-    if (typeof CompressionStream === 'undefined') return Promise.resolve('u.' + b64uFromBytes(bytes));
+  function norm(s) {
+    return String(s == null ? '' : s).trim().toLowerCase()
+      .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627').replace(/\u0629/g, '\u0647')
+      .replace(/\u0649/g, '\u064a').replace(/[\u064b-\u0652\u0640]/g, '').replace(/\s+/g, '');
+  }
+  var PBKDF2_ITER = 150000;
+  function hasCrypto() {
+    return !!(window.crypto && window.crypto.subtle && window.crypto.subtle.encrypt && window.crypto.subtle.importKey);
+  }
+  function deriveKey(word, salt, usage) {
+    var raw = new TextEncoder().encode(norm(word));
+    return window.crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']).then(function (base) {
+      return window.crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: salt, iterations: PBKDF2_ITER, hash: 'SHA-256' },
+        base, { name: 'AES-GCM', length: 256 }, false, [usage]);
+    });
+  }
+  function compressBytes(bytes) {
+    if (typeof CompressionStream === 'undefined') return Promise.resolve(null);
     var stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-    return new Response(stream).arrayBuffer().then(function (ab) {
-      return 'z.' + b64uFromBytes(new Uint8Array(ab));
+    return new Response(stream).arrayBuffer().then(function (ab) { return new Uint8Array(ab); });
+  }
+  function packHeader(obj) {
+    var d = new Date(String(obj.start || '') + 'T00:00:00');
+    var ok = !isNaN(d.getTime());
+    var m = ok ? d.getMonth() : -1;
+    return { v: 2, y: ok ? d.getFullYear() : new Date().getFullYear(), s: (m === 11 || m === 0) ? 'happy new year' : 'with love' };
+  }
+  function pack(obj, secret) {
+    var bytes = new TextEncoder().encode(JSON.stringify(obj));
+    if (!secret) {
+      return compressBytes(bytes).then(function (comp) {
+        return comp ? 'z.' + b64uFromBytes(comp) : 'u.' + b64uFromBytes(bytes);
+      });
+    }
+    if (!hasCrypto()) return Promise.reject(new Error('no-crypto'));
+    return compressBytes(bytes).then(function (comp) {
+      var body = comp || bytes;
+      var salt = window.crypto.getRandomValues(new Uint8Array(16));
+      var iv = window.crypto.getRandomValues(new Uint8Array(12));
+      return deriveKey(secret, salt, 'encrypt').then(function (key) {
+        return window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, body);
+      }).then(function (ct) {
+        var all = new Uint8Array(28 + ct.byteLength);
+        all.set(salt, 0); all.set(iv, 16); all.set(new Uint8Array(ct), 28);
+        var head = b64uFromBytes(new TextEncoder().encode(JSON.stringify(packHeader(obj))));
+        return 'e.' + head + '.' + b64uFromBytes(all);
+      });
     });
   }
   function unpack(str) {
@@ -243,10 +285,14 @@
     var c = { cover: 0, orn: 0, story: 0 };
     draft.photos.forEach(function (p) { var r = roleOf(p); c[r] = (c[r] || 0) + 1; });
     el.innerHTML =
-      '<span class="rc"><i class="d cov"></i>غلاف الظرف <b>' + c.cover + '</b></span>' +
-      '<span class="rc"><i class="d orn"></i>زينة الشجرة <b>' + c.orn + '</b></span>' +
-      '<span class="rc"><i class="d sto"></i>صفحة القصة <b>' + c.story + '</b></span>';
+      '<span class="rc"><i class="d cov"></i>غلاف ' + arNum(c.cover) + '</span>' +
+      '<span class="rc"><i class="d orn"></i>زينة ' + arNum(c.orn) + '</span>' +
+      '<span class="rc"><i class="d sto"></i>قصة ' + arNum(c.story) + '</span>';
   }
+
+  var SHORT_LABEL = { cover: 'غلاف', orn: 'زينة', story: 'قصة' };
+  var AR_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  function arNum(n) { return String(n).split('').map(function (d) { return AR_DIGITS[+d] || d; }).join(''); }
 
   function renderPhotos() {
     var box = $('#thumbs');
@@ -254,19 +300,21 @@
     draft.photos.forEach(function (p) { if (!p.role) p.role = (p.src === draft.cover ? 'cover' : 'story'); });
     box.innerHTML = draft.photos.map(function (p, i) {
       var role = roleOf(p);
-      function pill(r) {
-        return '<button data-act="role" data-role="' + r + '" class="' + (role === r ? 'on' : '') + '">' + ROLE_LABEL[r] + '</button>';
+      function seg(r) {
+        return '<button data-act="role" data-role="' + r + '" class="' + (role === r ? 'on' : '') + '" aria-pressed="' + (role === r) + '">' + SHORT_LABEL[r] + '</button>';
       }
-      return '<div class="thumb' + (role === 'cover' ? ' cover' : '') + '" data-i="' + i + '">' +
-        '<div class="ph"><img src="' + p.src + '" alt=""></div>' +
-        '<div class="meta">' +
-          '<div class="roles">' + pill('cover') + pill('orn') + pill('story') + '</div>' +
-          '<div class="cap"><input type="text" data-act="cap" placeholder="تعليق على الصورة" value="' + esc(p.cap || '') + '"></div>' +
+      return '<div class="pcard' + (role === 'cover' ? ' cov' : '') + '" data-i="' + i + '">' +
+        '<div class="prow">' +
+          '<div class="pthumb"><img src="' + p.src + '" alt=""></div>' +
+          '<input class="pcap" type="text" data-act="cap" placeholder="تعليق على الصورة" value="' + esc(p.cap || '') + '">' +
         '</div>' +
-        '<div class="tools">' +
-          '<button data-act="up" title="قدّم">▲</button>' +
-          '<button data-act="down" title="أخّر">▼</button>' +
-          '<button data-act="del" title="امسح">✕</button>' +
+        '<div class="prow2">' +
+          '<div class="pseg">' + seg('cover') + seg('orn') + seg('story') + '</div>' +
+          '<div class="pacts">' +
+            '<button data-act="up" title="قدّم" aria-label="قدّم">▲</button>' +
+            '<button data-act="down" title="أخّر" aria-label="أخّر">▼</button>' +
+            '<button data-act="del" title="امسح" aria-label="امسح" class="del">✕</button>' +
+          '</div>' +
         '</div>' +
         '</div>';
     }).join('');
@@ -389,7 +437,7 @@
 
     $('#thumbs').addEventListener('click', function (e) {
       var t = e.target.closest('[data-act]');
-      var host = e.target.closest('.thumb');
+      var host = e.target.closest('.pcard');
       if (!t || !host) return;
       var i = +host.getAttribute('data-i'), act = t.getAttribute('data-act');
       if (act === 'del') {
@@ -410,13 +458,13 @@
     $('#thumbs').addEventListener('input', function (e) {
       var t = e.target.closest('[data-act="cap"]');
       if (!t) return;
-      var host = e.target.closest('.thumb');
+      var host = e.target.closest('.pcard');
       var i = +host.getAttribute('data-i');
       draft.photos[i].cap = t.value;
       persistDraft();
     });
     $('#thumbs').addEventListener('dblclick', function (e) {
-      var host = e.target.closest('.thumb');
+      var host = e.target.closest('.pcard');
       if (!host) return;
       var i = +host.getAttribute('data-i');
       setRole(i, 'cover');
@@ -541,12 +589,12 @@
     });
   }
 
-  function fit(data, budget) {
+  function fit(data, budget, secret) {
     var base = baseUrl().length + 3;
     var i = 0;
     function tryStep() {
-      if (i === 0) return pack(data).then(check);
-      return repackAt(data, STEPS[i]).then(function (d) { return pack(d).then(function (p) { return check(p, d); }); });
+      if (i === 0) return pack(data, secret).then(check);
+      return repackAt(data, STEPS[i]).then(function (d) { return pack(d, secret).then(function (p) { return check(p, d); }); });
       function check(payload, d) {
         if (payload.length + base <= budget || i >= STEPS.length - 1) {
           return { data: d || data, payload: payload, fitted: i };
@@ -569,7 +617,7 @@
     var linkData = JSON.parse(JSON.stringify(data));
     if (hasAudio || lostAudio) linkData.music = { type: 'builtin', id: 'musicbox' };
     toast('بجهّز اللينك...');
-    fit(linkData, 52000).then(function (res) {
+    fit(linkData, 52000, data.secret).then(function (res) {
       var link = baseUrl() + '#g=' + res.payload;
       var gift = {
         id: uid(), created: Date.now(),
@@ -588,7 +636,8 @@
       showPublish(gift, link, res);
     }).catch(function (e) {
       console.error(e);
-      toast('حصلت مشكلة، جرّبي تاني');
+      if (e && e.message === 'no-crypto') toast('المتصفح ده مش بيدعم تشفير الهدية — جرّبي من كروم أو سفاري');
+      else toast('حصلت مشكلة، جرّبي تاني');
     });
   }
 
@@ -639,14 +688,14 @@
   }
 
   function downloadHTML(data, name) {
-    fetch('gift.js').then(function (r) { return r.text(); }).then(function (src) {
-      var json = JSON.stringify(data).replace(/<\//g, '<\\/');
+    Promise.all([fetch('gift.js').then(function (r) { return r.text(); }), pack(data, data.secret)]).then(function (both) {
+      var src = both[0], payload = both[1];
       var html = '<!doctype html>\n<html lang="ar" dir="rtl">\n<head>\n<meta charset="utf-8">\n' +
         '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">\n' +
-        '<meta name="theme-color" content="#fdf6ee">\n<title>هدية لـ ' + esc(data.to) + '</title>\n' +
-        '<style>html,body{margin:0;padding:0;background:#fdf6ee}</style>\n</head>\n<body>\n<div id="g"></div>\n' +
+        '<meta name="theme-color" content="#5c1d25">\n<title>هدية لـ ' + esc(data.to) + '</title>\n' +
+        '<style>html,body{margin:0;padding:0;background:#5c1d25}</style>\n</head>\n<body>\n<div id="g"></div>\n' +
         '<script>' + src + '<\/script>\n' +
-        '<script>GiftPage.render(document.getElementById("g"), ' + json + ');<\/script>\n' +
+        '<script>GiftPage.open(document.getElementById("g"), ' + JSON.stringify(payload) + ');<\/script>\n' +
         '</body>\n</html>';
       var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
       var a = document.createElement('a');
@@ -656,7 +705,11 @@
       a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
       toast('الملف نزل على جهازك');
-    }).catch(function () { toast('مش قادر أجهّز الملف'); });
+    }).catch(function (e) {
+      console.error(e);
+      if (e && e.message === 'no-crypto') toast('المتصفح ده مش بيدعم تشفير الهدية — جرّبي من كروم أو سفاري');
+      else toast('مش قادر أجهّز الملف');
+    });
   }
 
   /* ---------- المكتبة ---------- */
@@ -693,14 +746,8 @@
     document.body.style.paddingBottom = '0';
     var root = document.getElementById('gift');
     root.style.display = 'block';
-    unpack(payload).then(function (data) {
-      if (data && data.to) document.title = 'هدية لـ ' + data.to;
-      GiftPage.render(root, data, {});
-    }).catch(function () {
-      root.innerHTML = '<div style="padding:60px 24px;text-align:center;font-family:Tajawal,sans-serif">' +
-        '<div style="font-size:40px">🥀</div><h2>اللينك مش مظبوط</h2>' +
-        '<p style="color:#8a736a">يمكن اللينك اتقصّ وهو بيتبعت. اطلبي اللينك تاني.</p></div>';
-    });
+    document.title = 'هدية';
+    GiftPage.open(root, payload, {});
   }
 
   /* ---------- بداية ---------- */
