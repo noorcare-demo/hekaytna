@@ -42,7 +42,7 @@
   }
 
   var draft = load(KEY_DRAFT, null) || {
-    to: '', from: '', secret: '', hint: '', start: todayISO(), cover: '',
+    to: '', from: '', secret: '', hint: '', start: todayISO(), openAt: '', cover: '',
     photos: [], lines: [''], closing: '', sign: '', music: { type: 'builtin', id: 'musicbox' },
     song: 'وانت معايا', counterLine: 'كل ثانية بتعدي وانت في قلبي', tags: ['كل سنة وانتي بخير', 'دايماً مع بعض', 'بحبك', 'لحد آخر العمر'], handle: 'حكايتنا'
   };
@@ -106,7 +106,10 @@
     var d = new Date(String(obj.start || '') + 'T00:00:00');
     var ok = !isNaN(d.getTime());
     var m = ok ? d.getMonth() : -1;
-    return { v: 2, y: ok ? d.getFullYear() : new Date().getFullYear(), s: (m === 11 || m === 0) ? 'happy new year' : 'with love' };
+    var h = { v: 2, y: ok ? d.getFullYear() : new Date().getFullYear(), s: (m === 11 || m === 0) ? 'happy new year' : 'with love' };
+    var t = obj.openAt ? new Date(obj.openAt).getTime() : 0;
+    if (t > 0) h.o = t;
+    return h;
   }
   function pack(obj, secret) {
     var bytes = new TextEncoder().encode(JSON.stringify(obj));
@@ -209,7 +212,10 @@
             '</div>') +
           card(3, 'بداية الحكاية', '<div class="note">من التاريخ ده يبدأ عدّاد الأيام والساعات.</div>' +
             '<label class="f">التاريخ</label><input type="date" id="f-start" value="' + esc(draft.start) + '">' +
-            '<div id="counterPreview" style="margin-top:10px;font-size:13.5px;color:#8a736a"></div>') +
+            '<div id="counterPreview" style="margin-top:10px;font-size:13.5px;color:#8a736a"></div>' +
+            '<label class="f" style="margin-top:16px">تفتح الهدية إمتى؟ (اختياري)</label>' +
+            '<input type="datetime-local" id="f-open" value="' + esc(draft.openAt || '') + '">' +
+            '<div class="note" style="margin-top:8px">لو سيبتيها فاضية، الهدية تفتح بالكلمة السرية على طول. لو حطيتي ميعاد، اللي هيستلم الهدية يشوف عدّاد تنازلي لحد الميعاد، وبعدها تظهرله شاشة الكلمة السرية.</div>') +
           card(4, 'الصور', '<div class="note">حددي كل صورة فين تظهر: غلاف الظرف، ولا زينة على الشجرة، ولا صفحة في القصة. الترتيب هنا هو نفسه الترتيب جوه الهدية.</div>' +
             '<div class="drop" id="drop">اضغطي هنا لاختيار الصور<br><b>أو اسحبيها هنا</b></div>' +
             '<input type="file" id="fileInput" accept="image/*" multiple class="hidden">' +
@@ -399,7 +405,7 @@
     });
 
     // basic fields
-    var map = { 'f-to': 'to', 'f-from': 'from', 'f-secret': 'secret', 'f-hint': 'hint', 'f-start': 'start',
+    var map = { 'f-to': 'to', 'f-from': 'from', 'f-secret': 'secret', 'f-hint': 'hint', 'f-start': 'start', 'f-open': 'openAt',
       'f-closing': 'closing', 'f-sign': 'sign', 'f-song': 'song', 'f-handle': 'handle', 'f-counterline': 'counterLine' };
     Object.keys(map).forEach(function (id) {
       var el = $('#' + id);
@@ -535,7 +541,7 @@
   function dataForGift() {
     return {
       v: 1, to: draft.to || 'حبيبتي', from: draft.from || '', secret: draft.secret || '1',
-      hint: draft.hint || '', start: draft.start, cover: draft.cover,
+      hint: draft.hint || '', start: draft.start, openAt: draft.openAt || '', cover: draft.cover,
       photos: draft.photos, lines: draft.lines.filter(function (l) { return l && l.trim(); }),
       closing: draft.closing, sign: draft.sign, music: draft.music,
       song: draft.song, counterLine: draft.counterLine, tags: draft.tags, handle: draft.handle
